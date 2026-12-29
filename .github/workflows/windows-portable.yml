@@ -1,7 +1,7 @@
 name: windows-portable
 
 # Builds portable Davish.exe (windows/amd64) on PRs, pushes to main, and manual runs.
-# Uploads Davish.exe as a GitHub Actions artifact (no tag, mobile build, or DAVISH_UPDATE_KEY needed).
+# Uploads Davish.exe as a GitHub Actions artifact and publishes a GitHub Release on merge to main.
 on:
   push:
     branches: [main]
@@ -20,27 +20,27 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@3041bf56c941b39c61721a86cd11f3bb1338122a # v5.2.0
         with:
           go-version-file: go.mod
           cache: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
         with:
           node-version: lts/*
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
-
-      - name: Install frontend deps
-        run: (cd frontend && npm ci)
+      - name: Install frontend deps and build
+        run: |
+          (cd frontend && npm ci --ignore-scripts && npm run build)
 
       - name: Build portable Davish.exe
-        run: wails build -trimpath -platform windows/amd64
+        run: |
+          mkdir -p build/bin
+          GOOS=windows GOARCH=amd64 go build -mod=readonly -tags desktop,production -trimpath -ldflags "-w -s -H windowsgui" -o build/bin/Davish.exe .
 
       - name: Warn when Windows signing is disabled
         if: vars.WINDOWS_SIGNING_ENABLED != 'true'
@@ -48,7 +48,7 @@ jobs:
 
       - name: Sign Davish.exe (Azure Trusted Signing — default)
         if: vars.WINDOWS_SIGNING_ENABLED == 'true' && (vars.WINDOWS_SIGNING_METHOD == '' || vars.WINDOWS_SIGNING_METHOD == 'trusted-signing')
-        uses: azure/trusted-signing-action@v0.5.1
+        uses: azure/trusted-signing-action@0d74250c661747df006298d0fb49944c10f16e03 # v0.5.1
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -59,7 +59,7 @@ jobs:
           files-folder: build/bin
           files-folder-filter: Davish.exe
           file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-rfc3161: https://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
       - name: Sign Davish.exe (PFX via signtool)
@@ -77,7 +77,7 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_B64))
             $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
             if (-not $signtool) { throw "signtool.exe not found" }
-            & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERT_PASSWORD build\bin\Davish.exe
+            & $signtool sign /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERT_PASSWORD build\bin\Davish.exe
             if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
           } finally {
             Remove-Item -Force -ErrorAction SilentlyContinue $pfx
@@ -100,7 +100,7 @@ jobs:
           ls -la dist
 
       - name: Upload portable Davish.exe artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: davish-windows-amd64-portable
           path: |

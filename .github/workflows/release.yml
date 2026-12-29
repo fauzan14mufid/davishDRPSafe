@@ -99,7 +99,7 @@ jobs:
 
       - name: Sign Windows binary and installer (Azure Trusted Signing — default)
         if: runner.os == 'Windows' && vars.WINDOWS_SIGNING_ENABLED == 'true' && (vars.WINDOWS_SIGNING_METHOD == '' || vars.WINDOWS_SIGNING_METHOD == 'trusted-signing')
-        uses: azure/trusted-signing-action@v0.5.1
+        uses: azure/trusted-signing-action@0d74250c661747df006298d0fb49944c10f16e03 # v0.5.1
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -110,7 +110,7 @@ jobs:
           files-folder: build/bin
           files-folder-filter: Davish.exe,Davish-${{ matrix.arch }}-installer.exe
           file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-rfc3161: https://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
       - name: Sign Windows binary and installer (PFX via signtool)
@@ -129,7 +129,7 @@ jobs:
             $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
             if (-not $signtool) { throw "signtool.exe not found" }
             foreach ($f in @("build\bin\Davish.exe", "build\bin\Davish-${{ matrix.arch }}-installer.exe")) {
-              & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERT_PASSWORD $f
+              & $signtool sign /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERT_PASSWORD $f
               if ($LASTEXITCODE -ne 0) { throw "signtool failed for $f" }
             }
           } finally {
