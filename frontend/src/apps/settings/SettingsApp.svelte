@@ -57,6 +57,12 @@
     mcpStatus,
   } from '../../lib/api/mcp'
   import { copyText } from '../../lib/api/clipboard'
+  import {
+    type SessionFeatures,
+    defaultSessionFeatures,
+    getSessionFeatures,
+    setSessionFeatures,
+  } from '../../lib/api/features'
   import { type DataFolder, dataFolder, dataFolderReveal } from '../../lib/api/datafolder'
   import { perfCheck } from '../../lib/shell/perfCheck.svelte'
   import { syncDot } from '../../lib/stores/syncDot.svelte'
@@ -88,6 +94,23 @@
     accentTimer = setTimeout(() => settings.set('wallpaperAccent', color.toLowerCase()), 120)
   }
   $effect(() => () => clearTimeout(accentTimer))
+
+  // Session-only opt-in security features: always reset to false on app startup.
+  let sessionFeat = $state<SessionFeatures>(defaultSessionFeatures())
+  $effect(() => {
+    if (pane !== 'security' || !hasRuntime) return
+    void getSessionFeatures()
+      .then((f) => (sessionFeat = f))
+      .catch(() => (sessionFeat = defaultSessionFeatures()))
+  })
+  function setSessionFlag<K extends keyof SessionFeatures>(key: K, on: boolean) {
+    const next = { ...sessionFeat, [key]: on }
+    sessionFeat = next
+    if (!hasRuntime) return
+    void setSessionFeatures(next)
+      .then((f) => (sessionFeat = f))
+      .catch(() => {})
+  }
   let colorInput = $state<HTMLInputElement>()
   function openPicker() {
     const input = colorInput
@@ -1651,6 +1674,39 @@
             t.settings.gitAvatarsHint,
             settings.gitAvatars,
             (on) => settings.set('gitAvatars', on),
+          )}
+        </div>
+
+        <div class="card">
+          {@render toggle(
+            'Account sync (this session only)',
+            'Off by default on every startup. Enable only when you want to sync this session.',
+            sessionFeat.sync,
+            (on) => setSessionFlag('sync', on),
+          )}
+          {@render toggle(
+            'Windows RDP Credential Manager (this session only)',
+            'Off by default on every startup. When off, mstsc prompts natively instead of writing Windows credentials.',
+            sessionFeat.windowsRdpCredManager,
+            (on) => setSessionFlag('windowsRdpCredManager', on),
+          )}
+          {@render toggle(
+            'Remote Windows PowerShell monitor (this session only)',
+            'Off by default on every startup. Allows monitoring remote Windows SSH hosts over PowerShell stdin.',
+            sessionFeat.windowsRemotePowerShell,
+            (on) => setSessionFlag('windowsRemotePowerShell', on),
+          )}
+          {@render toggle(
+            'Windows SSH-agent child proxy (this session only)',
+            'Off by default on every startup. Connects directly to the OpenSSH agent pipe unless enabled.',
+            sessionFeat.windowsSshAgentProxy,
+            (on) => setSessionFlag('windowsSshAgentProxy', on),
+          )}
+          {@render toggle(
+            'Local CLI assistant (this session only)',
+            'Off by default on every startup. Spawns the local assistant CLI only when enabled.',
+            sessionFeat.assistant,
+            (on) => setSessionFlag('assistant', on),
           )}
         </div>
         <SavedLogins />

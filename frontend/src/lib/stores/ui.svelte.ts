@@ -12,8 +12,6 @@ class Ui {
   serverSwitch = $state(false)
   launchpad = $state(false)
   importDialog = $state(false)
-  /** Export or import of the encrypted .davish file (ADR 0041). */
-  portableDialog = $state<'export' | 'import' | null>(null)
   help = $state<HelpTopic | null>(null)
   tour = $state(false)
   /** The desktop's widgets can be moved, resized and removed. */

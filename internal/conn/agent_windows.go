@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -71,9 +72,20 @@ func dialAgent() (io.ReadWriteCloser, error) {
 // is Davish itself.
 //
 // If the child cannot start, the pipe is opened here as before.
+var agentProxyEnabled atomic.Bool
+
+// SetAgentProxyEnabled enables or disables the hidden child SSH-agent proxy
+// on Windows for the current session. Always starts false.
+func SetAgentProxyEnabled(on bool) { agentProxyEnabled.Store(on) }
+
+// AgentProxyEnabled reports whether the child SSH-agent proxy is enabled.
+func AgentProxyEnabled() bool { return agentProxyEnabled.Load() }
+
 func dialAgentPipe(pipe string) (io.ReadWriteCloser, error) {
-	if c, err := startAgentProxy(pipe); err == nil || !errors.Is(err, errProxyStart) {
-		return c, err
+	if agentProxyEnabled.Load() {
+		if c, err := startAgentProxy(pipe); err == nil || !errors.Is(err, errProxyStart) {
+			return c, err
+		}
 	}
 	f, err := openAgentPipe(pipe)
 	if err != nil {

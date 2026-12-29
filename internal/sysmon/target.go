@@ -48,6 +48,9 @@ func targetFor(os platform.OS) (target, bool) {
 		// readings are not ported yet.
 		return target{launch: posixLaunch, vars: posixVars, collect: collectFreeBSDScript, procs: procsFreeBSDScript, gpuProcs: gpuProcsScript, info: infoFreeBSDScript}, true
 	case platform.Windows:
+		if !platform.WindowsPowerShellEnabled() {
+			return target{}, false
+		}
 		// The scripts print the same @@sections as the Linux ones (in the
 		// shapes of /proc/stat, /proc/meminfo, df -kP…), so one parser reads both.
 		return target{launch: platform.PowerShell, vars: powershellVars, collect: collectWinScript, procs: procsWinScript, gpuProcs: gpuProcsWinScript, info: infoWinScript}, true

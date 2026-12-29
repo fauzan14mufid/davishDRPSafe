@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"davish/internal/apperr"
 	"davish/internal/assistant"
 	"davish/internal/events"
 	"davish/internal/store"
@@ -31,6 +32,9 @@ func (a *App) newAssistant(dir string) *assistant.Manager {
 
 // AssistantFind looks for Claude Code (at cliPath when set) and checks it.
 func (a *App) AssistantFind(cliPath string) assistant.Info {
+	if !a.assistantEnabled() {
+		return assistant.Info{}
+	}
 	return a.assistant.Find(a.ctx, cliPath)
 }
 
@@ -39,6 +43,9 @@ func (a *App) AssistantFind(cliPath string) assistant.Info {
 func (a *App) AssistantStart(serverID, cliPath string) (string, error) {
 	if err := a.lock.Check(); err != nil {
 		return "", err
+	}
+	if !a.assistantEnabled() {
+		return "", apperr.New(apperr.InvalidInput, "assistant is disabled for this session")
 	}
 	return a.assistant.Start(a.ctx, serverID, cliPath)
 }

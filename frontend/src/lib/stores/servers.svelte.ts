@@ -300,42 +300,6 @@ class Servers {
     }
   }
 
-  /** Imports PuTTY sessions and returns the servers added; throws a UserError. */
-  async importPutty(names: string[]): Promise<Server[]> {
-    try {
-      return await api.importPutty(names)
-    } finally {
-      await this.reload()
-    }
-  }
-
-  /** Imports Tabby profiles by id and returns the servers added; throws a UserError. */
-  async importTabby(path: string, ids: string[]): Promise<Server[]> {
-    try {
-      return await api.importTabby(path, ids)
-    } finally {
-      await this.reload()
-    }
-  }
-
-  /** Imports Voltius connections by id and returns the servers added; throws a UserError. */
-  async importVoltius(path: string, ids: string[], withPasswords: boolean): Promise<Server[]> {
-    try {
-      return await api.importVoltius(path, ids, withPasswords)
-    } finally {
-      await this.reload()
-    }
-  }
-
-  /** Imports FinalShell connections by id and returns the servers added; throws a UserError. */
-  async importFinalShell(dir: string, ids: string[]): Promise<Server[]> {
-    try {
-      return await api.importFinalShell(dir, ids)
-    } finally {
-      await this.reload()
-    }
-  }
-
   async remove(id: string) {
     await api.deleteServer(id)
     shortcuts.forgetServer(id)

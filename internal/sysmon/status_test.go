@@ -132,11 +132,14 @@ func TestWatchReplaysStatusToALaterWindow(t *testing.T) {
 }
 
 func TestUnsupportedServerHasNoScripts(t *testing.T) {
-	for _, os := range []platform.OS{platform.Darwin} {
+	platform.SetWindowsPowerShellEnabled(false)
+	t.Cleanup(func() { platform.SetWindowsPowerShellEnabled(false) })
+	for _, os := range []platform.OS{platform.Darwin, platform.Windows} {
 		if _, ok := targetFor(os); ok {
-			t.Errorf("targetFor(%s) should be unsupported", os)
+			t.Errorf("targetFor(%s) should be unsupported by default", os)
 		}
 	}
+	platform.SetWindowsPowerShellEnabled(true)
 	for _, os := range []platform.OS{platform.Linux, platform.Windows, platform.FreeBSD, platform.Unknown, ""} {
 		tg, ok := targetFor(os)
 		if !ok || tg.collect == "" || tg.procs == "" || tg.info == "" {

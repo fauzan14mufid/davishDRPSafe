@@ -89,6 +89,63 @@ jobs:
             *) wails build -trimpath -nsis -platform "windows/${{ matrix.arch }}" ;;
           esac
 
+      # Configurable Windows Authenticode signing (WP-1):
+      # Set repository/environment variable WINDOWS_SIGNING_ENABLED=true to enable.
+      # WINDOWS_SIGNING_METHOD defaults to "trusted-signing" (Microsoft Azure Trusted Signing,
+      # most compatible with Windows & SmartScreen); set to "pfx" for signtool + PFX cert.
+      - name: Warn when Windows signing is disabled
+        if: runner.os == 'Windows' && vars.WINDOWS_SIGNING_ENABLED != 'true'
+        run: echo "::warning::WINDOWS_SIGNING_ENABLED is not 'true'; Windows binaries and installer are unsigned."
+
+      - name: Sign Windows binary and installer (Azure Trusted Signing — default)
+        if: runner.os == 'Windows' && vars.WINDOWS_SIGNING_ENABLED == 'true' && (vars.WINDOWS_SIGNING_METHOD == '' || vars.WINDOWS_SIGNING_METHOD == 'trusted-signing')
+        uses: azure/trusted-signing-action@v0.5.1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+          files-folder: build/bin
+          files-folder-filter: Davish.exe,Davish-${{ matrix.arch }}-installer.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Sign Windows binary and installer (PFX via signtool)
+        if: runner.os == 'Windows' && vars.WINDOWS_SIGNING_ENABLED == 'true' && vars.WINDOWS_SIGNING_METHOD == 'pfx'
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_B64: ${{ secrets.WINDOWS_CERT_PFX_B64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERT_PFX_B64 -or -not $env:WINDOWS_CERT_PASSWORD) {
+            throw "WINDOWS_CERT_PFX_B64 and WINDOWS_CERT_PASSWORD secrets are required when WINDOWS_SIGNING_METHOD=pfx"
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_B64))
+            $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+            if (-not $signtool) { throw "signtool.exe not found" }
+            foreach ($f in @("build\bin\Davish.exe", "build\bin\Davish-${{ matrix.arch }}-installer.exe")) {
+              & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERT_PASSWORD $f
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $f" }
+            }
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+          }
+
+      - name: Verify Windows Authenticode signatures
+        if: runner.os == 'Windows' && vars.WINDOWS_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          foreach ($f in @("build\bin\Davish.exe", "build\bin\Davish-${{ matrix.arch }}-installer.exe")) {
+            & $signtool verify /pa /v $f
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $f" }
+          }
+
       # An installer (.pkg on macOS, .exe on Windows) plus a portable
       # archive per platform, named after the version and target.
       - name: Package
@@ -307,114 +364,3 @@ jobs:
             --title "Davish ${GITHUB_REF_NAME}" \
             --notes-file notes.md \
             --verify-tag
-
-  # Points the Homebrew tap, the Scoop bucket and the F-Droid repo at this
-  # release. It runs after
-  # the release is public, so a failure here never holds the release back; run
-  # the job again, or scripts/write-manifests.sh by hand, to catch up.
-  manifests:
-    needs: release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Update the tap and the bucket
-        env:
-          # A fine-grained token with Contents: write on the two repos below
-          # and on daeviz/fdroid-davish (the next step).
-          # GITHUB_TOKEN cannot write to another organization.
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ -z "$TAP_TOKEN" ]; then
-            echo "::warning::secret TAP_TOKEN is missing; the tap and the bucket stay on the previous version"
-            exit 0
-          fi
-          version="${GITHUB_REF_NAME#v}"
-          gh release download "$GITHUB_REF_NAME" -p SHA256SUMS.txt
-          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/daeviz/homebrew-davish.git" tap
-          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/daeviz/scoop-davish.git" bucket
-          scripts/write-manifests.sh "$version" SHA256SUMS.txt tap bucket
-          for repo in tap bucket; do
-            (
-              cd "$repo"
-              git config user.name "github-actions[bot]"
-              # The bot's own address: a bare noreply@users.noreply.github.com belongs
-              # to a stranger's account, which then shows as the commit author.
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add -A
-              git diff --cached --quiet || { git commit -m "davish $version" && git push; }
-            )
-          done
-
-      # daeviz/fdroid-davish downloads the signed APK from the release and
-      # publishes its own index. It also looks once a day, so a request that
-      # fails only delays it.
-      - name: Ask the F-Droid repo to publish
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::secret TAP_TOKEN is missing; the F-Droid repo picks this release up on its daily check"
-            exit 0
-          fi
-          gh api repos/daeviz/fdroid-davish/dispatches -f event_type=release ||
-            echo "::warning::TAP_TOKEN cannot reach daeviz/fdroid-davish; it picks this release up on its daily check"
-
-  # Paused until the first submission (microsoft/winget-pkgs#499661, made by
-  # winget-new.yml) is merged: until Daeviz.Davish exists there, komac update
-  # fails and turns every release run red. Uncomment this job then.
-  #
-  # # winget keeps every package in microsoft/winget-pkgs, so a new version is a
-  # # pull request there, opened from the token owner's fork. This only updates
-  # # a package that exists; the first version goes in through winget-new.yml.
-  # winget:
-  #   needs: release
-  #   runs-on: ubuntu-24.04
-  #   timeout-minutes: 15
-  #   steps:
-  #     - name: Check the token
-  #       id: token
-  #       env:
-  #         # A classic token with public_repo, from the account that owns the
-  #         # winget-pkgs fork (the repository owner by default).
-  #         WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-  #       run: |
-  #         if [ -z "$WINGET_TOKEN" ]; then
-  #           echo "::warning::secret WINGET_TOKEN is missing; winget stays on the previous version"
-  #           echo "ok=false" >> "$GITHUB_OUTPUT"
-  #         else
-  #           echo "ok=true" >> "$GITHUB_OUTPUT"
-  #         fi
-  #
-  #     # Komac (what winget-releaser ran) at a fixed release, checked against
-  #     # its checksum before the token reaches it. The action fetched
-  #     # cargo-binstall from a branch and the newest komac on every run.
-  #     - name: Install komac
-  #       if: steps.token.outputs.ok == 'true'
-  #       env:
-  #         KOMAC_VERSION: 2.17.2
-  #         KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966
-  #       run: |
-  #         file="komac-$KOMAC_VERSION-x86_64-unknown-linux-gnu.tar.gz"
-  #         curl -fsSL -o "$RUNNER_TEMP/$file" \
-  #           "https://github.com/russellbanks/Komac/releases/download/v$KOMAC_VERSION/$file"
-  #         echo "$KOMAC_SHA256  $RUNNER_TEMP/$file" | sha256sum -c -
-  #         mkdir -p "$RUNNER_TEMP/komac"
-  #         tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/komac" komac
-  #         echo "$RUNNER_TEMP/komac" >> "$GITHUB_PATH"
-  #
-  #     - name: Open the winget-pkgs pull request
-  #       if: steps.token.outputs.ok == 'true'
-  #       env:
-  #         GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
-  #         REPO: ${{ github.repository }}
-  #       run: |
-  #         version="${GITHUB_REF_NAME#v}"
-  #         komac update Daeviz.Davish \
-  #           --version "$version" \
-  #           --urls "https://github.com/$REPO/releases/download/$GITHUB_REF_NAME/Davish-$GITHUB_REF_NAME-windows-amd64-setup.exe" \
-  #           --release-notes-url "https://github.com/$REPO/releases/tag/$GITHUB_REF_NAME" \
-  #           --submit
