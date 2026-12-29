@@ -42,6 +42,7 @@ import (
 	"davish/internal/nginx"
 	"davish/internal/ollama"
 	"davish/internal/packages"
+	"davish/internal/platform"
 	"davish/internal/ports"
 	"davish/internal/security"
 	"davish/internal/shortcut"
@@ -126,6 +127,10 @@ type App struct {
 	syncLink *davsync.Linking
 	// syncer runs the background engine once this computer can sync.
 	syncer *davsync.Syncer
+	// features holds session-only opt-in security-sensitive toggles (always false at startup).
+	featuresMu sync.RWMutex
+	features   SessionFeatures
+
 	// mcp serves read-only tools to the user's AI agent (ADR 0048).
 	mcp *mcp.Controller
 	// assistant runs the Assistant app's agent (ADR 0049).
@@ -281,12 +286,13 @@ func NewWithOptions(version string, opts Options) (*App, error) {
 	a.databases.UseServerFiles(a.files)
 	a.ollama = ollama.New(a.conns, runner, a.audit, emitter{a}, ollama.Options{})
 	a.ollama.UseRoot(a.sudo)
-	// The app replaced by the last update is no longer needed. A phone app
-	// is updated by the OS, and its executable is the system's app_process.
-	if goruntime.GOOS != "android" && goruntime.GOOS != "ios" {
+	// The app replaced by the last update is no longer needed. Windows builds
+	// are updated via the signed installer / package manager, and phone apps
+	// are updated by the OS.
+	if goruntime.GOOS != "windows" && goruntime.GOOS != "android" && goruntime.GOOS != "ios" {
 		update.Cleanup(goruntime.GOOS, os.Executable)
 	}
-	upd := update.Options{Off: opts.NoSelfUpdate}
+	upd := update.Options{Off: opts.NoSelfUpdate || goruntime.GOOS == "windows"}
 	if goruntime.GOOS == "android" {
 		// The phone's shell opens Android's installer on the verified APK
 		// (frontend/src/mobile, the DavishCore plugin's installApk).
@@ -329,6 +335,8 @@ func NewWithOptions(version string, opts Options) (*App, error) {
 	})
 	a.mcp = a.newMCP(dir, runner)
 	a.assistant = a.newAssistant(dir)
+	platform.SetWindowsPowerShellEnabled(false)
+	conn.SetAgentProxyEnabled(false)
 	return a, nil
 }
 

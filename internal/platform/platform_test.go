@@ -2,12 +2,10 @@ package platform
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 )
 
 func probe(uname, home string, unameErr, homeErr error) Probe {
@@ -68,24 +66,12 @@ func TestPowerShell(t *testing.T) {
 	if stdin != "Write-Output 'hi'" {
 		t.Fatalf("stdin = %q", stdin)
 	}
-	const prefix = "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "
-	enc, ok := strings.CutPrefix(cmd, prefix)
-	if !ok {
-		t.Fatalf("command = %q", cmd)
+	const want = "powershell.exe -NoLogo -NoProfile -NonInteractive -Command -"
+	if cmd != want {
+		t.Fatalf("command = %q, want %q", cmd, want)
 	}
-	if len(cmd) > 1000 {
-		t.Fatalf("command is %d characters; it must stay a small bootstrap", len(cmd))
-	}
-	raw, err := base64.StdEncoding.DecodeString(enc)
-	if err != nil || len(raw)%2 != 0 {
-		t.Fatalf("not UTF-16LE base64: %v", err)
-	}
-	u := make([]uint16, len(raw)/2)
-	for i := range u {
-		u[i] = uint16(raw[2*i]) | uint16(raw[2*i+1])<<8
-	}
-	if got := string(utf16.Decode(u)); !strings.Contains(got, "[Console]::In.ReadToEnd()") {
-		t.Fatalf("bootstrap = %q", got)
+	if strings.Contains(cmd, "EncodedCommand") || strings.Contains(cmd, "ExecutionPolicy") {
+		t.Fatalf("command must not use EncodedCommand or ExecutionPolicy Bypass: %q", cmd)
 	}
 }
 

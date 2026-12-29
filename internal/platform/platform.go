@@ -5,14 +5,22 @@ package platform
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/binary"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-	"unicode/utf16"
 )
+
+var windowsPowerShellEnabled atomic.Bool
+
+// SetWindowsPowerShellEnabled enables or disables remote Windows PowerShell
+// script execution for the current session. Always starts false.
+func SetWindowsPowerShellEnabled(on bool) { windowsPowerShellEnabled.Store(on) }
+
+// WindowsPowerShellEnabled reports whether remote Windows PowerShell execution
+// is enabled for the current session.
+func WindowsPowerShellEnabled() bool { return windowsPowerShellEnabled.Load() }
 
 // OS is the operating system family of a server.
 type OS string
@@ -132,22 +140,7 @@ func fromUname(out string) OS {
 }
 
 // PowerShell returns the command line that runs script in Windows
-// PowerShell 5.1 and the stdin to give it. The command is a tiny bootstrap
-// that reads the script from stdin: it stays far below cmd.exe's 8191
-// character limit, needs no quoting, and runs the same from cmd.exe,
-// PowerShell or a POSIX default shell.
+// PowerShell 5.1 and feeds the script over plain UTF-8 stdin (-Command -).
 func PowerShell(script string) (command string, stdin string) {
-	const bootstrap = `$s=[Console]::In.ReadToEnd();& ([scriptblock]::Create($s))`
-	return "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " +
-		encodeCommand(bootstrap), script
-}
-
-// encodeCommand is PowerShell's -EncodedCommand form: UTF-16LE in base64.
-func encodeCommand(s string) string {
-	u := utf16.Encode([]rune(s))
-	b := make([]byte, 0, len(u)*2)
-	for _, c := range u {
-		b = binary.LittleEndian.AppendUint16(b, c)
-	}
-	return base64.StdEncoding.EncodeToString(b)
+	return "powershell.exe -NoLogo -NoProfile -NonInteractive -Command -", script
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"davish/internal/apperr"
 	davsync "davish/internal/sync"
 	"davish/internal/sync/api"
 	"davish/internal/sync/engine"
@@ -62,6 +63,9 @@ func deviceName(given string) string {
 // SyncStatus is what Settings → Account shows about davish.app. It never
 // waits for the network.
 func (a *App) SyncStatus() davsync.Status {
+	if !a.syncEnabled() {
+		return davsync.Status{}
+	}
 	return a.unlockedOnly(a.sync.Status())
 }
 
@@ -76,6 +80,9 @@ func (a *App) unlockedOnly(s davsync.Status) davsync.Status {
 
 // SyncRefresh reads the account and its devices again.
 func (a *App) SyncRefresh() davsync.Status {
+	if !a.syncEnabled() {
+		return davsync.Status{}
+	}
 	if a.lock.Check() != nil {
 		return a.unlockedOnly(a.sync.Status()) // no request while locked
 	}
@@ -87,6 +94,9 @@ func (a *App) SyncRefresh() davsync.Status {
 func (a *App) SyncSignIn() (davsync.Status, error) {
 	if err := a.lock.Check(); err != nil {
 		return davsync.Status{}, err
+	}
+	if !a.syncEnabled() {
+		return davsync.Status{}, apperr.New(apperr.InvalidInput, "sync is disabled for this session")
 	}
 	return a.sync.SignIn(a.ctx)
 }
@@ -400,6 +410,9 @@ func (a *App) SyncStart() error {
 	if err := a.lock.Check(); err != nil {
 		return err
 	}
+	if !a.syncEnabled() {
+		return nil
+	}
 	// settings.json in a portable folder may come from a computer that had
 	// the account on; this one has none (ADR 0047).
 	if a.location.Portable {
@@ -412,7 +425,7 @@ func (a *App) SyncStart() error {
 // SyncWake asks the engine for a pull now, as when the window gets focus.
 // It does nothing while Davish is locked or sync is not running.
 func (a *App) SyncWake() {
-	if a.lock.Check() != nil {
+	if !a.syncEnabled() || a.lock.Check() != nil {
 		return
 	}
 	a.syncer.Wake()

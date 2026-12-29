@@ -103,16 +103,6 @@ export function buildMenus(): Menu[] {
           run: () => (ui.importDialog = true),
         },
         {
-          label: m.exportSetup,
-          command: 'global.exportSetup',
-          run: () => (ui.portableDialog = 'export'),
-        },
-        {
-          label: m.importSetup,
-          command: 'global.importSetup',
-          run: () => (ui.portableDialog = 'import'),
-        },
-        {
           // Asked for in #178: All servers from the keyboard.
           label: t.servers.overview.open,
           command: 'global.allServers',

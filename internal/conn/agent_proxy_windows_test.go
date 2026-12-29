@@ -83,7 +83,20 @@ func servePipeAgent(t *testing.T) (pipe string, pub ssh.PublicKey) {
 
 // Through the relay, the agent lists its key and signs with it (#332).
 func TestAgentPipeThroughRelay(t *testing.T) {
+	SetAgentProxyEnabled(false)
 	pipe, pub := servePipeAgent(t)
+	direct, err := dialAgentPipe(pipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := direct.(*os.File); !ok {
+		_ = direct.Close()
+		t.Fatalf("default pipe opened as %T, want *os.File when proxy disabled", direct)
+	}
+	_ = direct.Close()
+
+	SetAgentProxyEnabled(true)
+	t.Cleanup(func() { SetAgentProxyEnabled(false) })
 	c, err := dialAgentPipe(pipe)
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +157,8 @@ func TestAgentPipeOwnerChecked(t *testing.T) {
 
 // The relay is a child of the app, which is the whole point.
 func TestAgentRelayIsChild(t *testing.T) {
+	SetAgentProxyEnabled(true)
+	t.Cleanup(func() { SetAgentProxyEnabled(false) })
 	pipe, _ := servePipeAgent(t)
 	c, err := dialAgentPipe(pipe)
 	if err != nil {

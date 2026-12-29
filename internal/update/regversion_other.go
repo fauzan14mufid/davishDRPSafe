@@ -1,8 +1,6 @@
-//go:build !windows
-
 package update
 
 import "log/slog"
 
-// setInstalledVersion is for Windows' list of installed apps.
+// setInstalledVersion is a no-op; Windows builds are updated via the signed installer or package manager.
 func setInstalledVersion(string, string, *slog.Logger) {}

@@ -221,9 +221,15 @@ func TestWindowsScriptsHaveNoScopeLikeVariables(t *testing.T) {
 }
 
 func TestWindowsTarget(t *testing.T) {
+	platform.SetWindowsPowerShellEnabled(false)
+	if _, ok := targetFor(platform.Windows); ok {
+		t.Fatal("Windows target must be disabled by default")
+	}
+	platform.SetWindowsPowerShellEnabled(true)
+	t.Cleanup(func() { platform.SetWindowsPowerShellEnabled(false) })
 	tg, ok := targetFor(platform.Windows)
 	if !ok {
-		t.Fatal("Windows must be supported")
+		t.Fatal("Windows must be supported when enabled")
 	}
 	for name, s := range map[string]string{"collect": tg.collect, "procs": tg.procs, "info": tg.info, "gpuprocs": tg.gpuProcs} {
 		if !strings.Contains(s, "@@end") {

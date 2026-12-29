@@ -64,7 +64,7 @@ func (a *App) SaveServer(in ServerInput) (ServerView, error) {
 	if err != nil {
 		return ServerView{}, err
 	}
-	if prev.RDP() && (prev.Host != srv.Host || prev.Port != srv.Port || !srv.RDP()) {
+	if prev.RDP() && (prev.Host != srv.Host || prev.Port != srv.Port || !srv.RDP()) && a.rdpCredEnabled() {
 		rdp.Forget(prev.Host, prev.Port)
 	}
 	if in.Password != "" {
@@ -109,7 +109,7 @@ func (a *App) DeleteServer(id string) error {
 	if err := a.lock.Check(); err != nil {
 		return err
 	}
-	if srv, err := a.store.Server(a.ctx, id); err == nil && srv.RDP() {
+	if srv, err := a.store.Server(a.ctx, id); err == nil && srv.RDP() && a.rdpCredEnabled() {
 		rdp.Forget(srv.Host, srv.Port)
 	}
 	a.conns.Disconnect(id)
@@ -130,12 +130,15 @@ func (a *App) LaunchRDP(id string) error {
 	if !srv.RDP() {
 		return apperr.New(apperr.InvalidInput, "this server is not a Remote Desktop connection")
 	}
-	pw, err := a.secrets.Get(id, store.SecretPassword)
-	if errors.Is(err, store.ErrNoSecret) {
-		pw, err = "", nil
-	}
-	if err != nil {
-		return err
+	var pw string
+	if a.rdpCredEnabled() {
+		pw, err = a.secrets.Get(id, store.SecretPassword)
+		if errors.Is(err, store.ErrNoSecret) {
+			pw, err = "", nil
+		}
+		if err != nil {
+			return err
+		}
 	}
 	err = rdp.Launch(rdp.Request{
 		Host: srv.Host, Port: srv.Port, User: srv.User, Domain: srv.Domain, Password: pw,

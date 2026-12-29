@@ -2,21 +2,28 @@
 
 ## Code signing
 
-The Windows and macOS builds are **not code-signed yet**. The first time you open one, Windows SmartScreen may say the publisher is unknown (choose **More info** → **Run anyway**) and macOS may block it (see [Install](README.md#install)). Installing with [Scoop](README.md#install) avoids the SmartScreen prompt on Windows.
+Windows Authenticode code signing is configurable in [.github/workflows/release.yml](.github/workflows/release.yml) via repository/environment variables:
 
-What protects you instead:
+- **`WINDOWS_SIGNING_ENABLED`**: Set to `true` to sign `Davish.exe` and `Davish-<arch>-setup.exe` with SHA-256 Authenticode + RFC 3161 timestamping and verify with `signtool verify /pa /v`. When not `true`, CI emits a warning and produces unsigned builds.
+- **`WINDOWS_SIGNING_METHOD`**: Defaults to `trusted-signing` (Microsoft Azure Trusted Signing, the most Windows/SmartScreen-compatible native option). Set to `pfx` to sign via `signtool.exe` with `WINDOWS_CERT_PFX_B64` and `WINDOWS_CERT_PASSWORD` secrets.
 
-- Every release file is built by the [release workflow](.github/workflows/release.yml) from a tag in this repository, on GitHub's runners. Nothing built on a developer's machine is published. Every file comes from source code in this repository and the open source components listed in `go.mod` and `frontend/package-lock.json`.
-- Each release has a checksum list, `SHA256SUMS.txt`, to compare a download against.
-- That checksum list is signed with a key that the in-app updater trusts, so updates installed from inside Davish are verified on every platform before they run.
+To verify a signed Windows binary locally:
 
-## Privacy
+```powershell
+Get-AuthenticodeSignature .\Davish.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
+```
 
-Davish connects to the servers you add, over SSH. Everything it does on a server, including the web pages shown in its built-in browser, goes through that SSH connection. It does not collect usage data, telemetry or crash reports.
+Additional release integrity protections:
 
-The one other connection is the **update check**: a request to `api.github.com` at startup and every 6 hours to look for a new version, and the download from GitHub Releases when you choose to update. No user or device identifier is sent. Turn it off with Settings → General → Check for new versions; a manual check is still available in the menu.
+- Every release file is built by the [release workflow](.github/workflows/release.yml) from a tag in this repository on GitHub runners.
+- Each release publishes `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`.
+- On Windows, the in-app self-updater is disabled; updates are delivered via the machine-scoped installer (`Program Files`) or your organization's package manager.
 
-This program will not transfer any other information to other networked systems unless specifically requested by the user or the person installing or operating it.
+## Privacy & Startup Defaults
+
+Davish connects only to the servers you add over SSH. It does not collect usage telemetry or crash reports.
+
+Security-sensitive optional features (Account Sync, Windows RDP Credential Manager injection, remote Windows PowerShell monitoring, Windows SSH-agent child proxy, and local CLI assistant) always start **off** on every launch and must be explicitly enabled per session in **Settings → Security**.
 
 ## Reporting
 
