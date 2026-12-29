@@ -21,7 +21,7 @@ func TestSessionFeaturesDefaultOffAndToggle(t *testing.T) {
 		Sync:                    true,
 		WindowsRdpCredManager:   true,
 		WindowsRemotePowerShell: true,
-		WindowsSshAgentProxy:    true,
+		WindowsSSHAgentProxy:    true,
 		Assistant:               true,
 	}
 	if after := a.SetSessionFeatures(want); after != want {

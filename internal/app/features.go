@@ -11,7 +11,7 @@ type SessionFeatures struct {
 	Sync                    bool `json:"sync"`
 	WindowsRdpCredManager   bool `json:"windowsRdpCredManager"`
 	WindowsRemotePowerShell bool `json:"windowsRemotePowerShell"`
-	WindowsSshAgentProxy    bool `json:"windowsSshAgentProxy"`
+	WindowsSSHAgentProxy    bool `json:"windowsSshAgentProxy"`
 	Assistant               bool `json:"assistant"`
 }
 
@@ -32,7 +32,7 @@ func (a *App) SetSessionFeatures(next SessionFeatures) SessionFeatures {
 	a.featuresMu.Unlock()
 
 	platform.SetWindowsPowerShellEnabled(next.WindowsRemotePowerShell)
-	conn.SetAgentProxyEnabled(next.WindowsSshAgentProxy)
+	conn.SetAgentProxyEnabled(next.WindowsSSHAgentProxy)
 
 	if prev.Sync && !next.Sync && a.syncer != nil {
 		a.syncer.Stop()
