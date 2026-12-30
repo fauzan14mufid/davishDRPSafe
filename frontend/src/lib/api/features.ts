@@ -18,10 +18,7 @@ export const defaultSessionFeatures = (): SessionFeatures => ({
   assistant: false,
 })
 
-export const getSessionFeatures = (): Promise<SessionFeatures> =>
-  (App as unknown as { SessionFeatures: () => Promise<SessionFeatures> }).SessionFeatures()
+export const getSessionFeatures = (): Promise<SessionFeatures> => App.SessionFeatures()
 
 export const setSessionFeatures = (next: SessionFeatures): Promise<SessionFeatures> =>
-  (
-    App as unknown as { SetSessionFeatures: (f: SessionFeatures) => Promise<SessionFeatures> }
-  ).SetSessionFeatures(next)
+  App.SetSessionFeatures(next)

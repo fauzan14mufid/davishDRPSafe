@@ -1206,6 +1206,27 @@ export namespace ansibleinv {
 
 export namespace app {
 	
+	export class SessionFeatures {
+	    sync: boolean;
+	    windowsRdpCredManager: boolean;
+	    windowsRemotePowerShell: boolean;
+	    windowsSshAgentProxy: boolean;
+	    assistant: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SessionFeatures(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sync = source["sync"];
+	        this.windowsRdpCredManager = source["windowsRdpCredManager"];
+	        this.windowsRemotePowerShell = source["windowsRemotePowerShell"];
+	        this.windowsSshAgentProxy = source["windowsSshAgentProxy"];
+	        this.assistant = source["assistant"];
+	    }
+	}
+	
 	export class BenchConfig {
 	    render: boolean;
 	    preset: string;

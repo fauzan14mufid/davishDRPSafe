@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"testing"
@@ -81,6 +82,24 @@ func servePipeAgent(t *testing.T) (pipe string, pub ssh.PublicKey) {
 	return pipe, signer.PublicKey()
 }
 
+// dialPipeRetry dials pipe, retrying briefly while the test server has not
+// yet created its next listening instance (busy / not found).
+func dialPipeRetry(t *testing.T, pipe string) io.ReadWriteCloser {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c, err := dialAgentPipe(pipe)
+		if err == nil {
+			return c
+		}
+		transient := pipeBusy(err) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, os.ErrNotExist)
+		if !transient || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // Through the relay, the agent lists its key and signs with it (#332).
 func TestAgentPipeThroughRelay(t *testing.T) {
 	SetAgentProxyEnabled(false)
@@ -97,10 +116,7 @@ func TestAgentPipeThroughRelay(t *testing.T) {
 
 	SetAgentProxyEnabled(true)
 	t.Cleanup(func() { SetAgentProxyEnabled(false) })
-	c, err := dialAgentPipe(pipe)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := dialPipeRetry(t, pipe)
 	defer c.Close() //nolint:errcheck,gosec // test cleanup
 	if _, ok := c.(*agentProxy); !ok {
 		t.Fatalf("pipe opened as %T, not through the relay", c)
@@ -148,10 +164,9 @@ func TestAgentPipeOwnerChecked(t *testing.T) {
 		t.Fatal("a pipe served by another user was accepted")
 	}
 	// The relay checks the pipe it opens too, and accepts this one.
-	c, err := dialAgentPipe(pipe)
-	if err != nil {
-		t.Fatal(err)
-	}
+	SetAgentProxyEnabled(true)
+	t.Cleanup(func() { SetAgentProxyEnabled(false) })
+	c := dialPipeRetry(t, pipe)
 	_ = c.Close()
 }
 
