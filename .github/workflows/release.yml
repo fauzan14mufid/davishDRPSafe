@@ -139,11 +139,20 @@ jobs:
       - name: Verify Windows Authenticode signatures
         if: runner.os == 'Windows' && vars.WINDOWS_SIGNING_ENABLED == 'true'
         shell: pwsh
+        env:
+          ALLOW_UNTRUSTED_ROOT: ${{ vars.WINDOWS_SIGNING_ALLOW_UNTRUSTED_ROOT }}
         run: |
           $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
           foreach ($f in @("build\bin\Davish.exe", "build\bin\Davish-${{ matrix.arch }}-installer.exe")) {
-            & $signtool verify /pa /v $f
-            if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $f" }
+            if ($env:ALLOW_UNTRUSTED_ROOT -eq 'true') {
+              $sig = Get-AuthenticodeSignature $f
+              if (-not $sig.SignerCertificate -or $sig.Status -notin @('Valid', 'UnknownError')) {
+                throw "Authenticode verification failed for $f ($($sig.Status): $($sig.StatusMessage))"
+              }
+            } else {
+              & $signtool verify /pa /v $f
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $f" }
+            }
           }
 
       # An installer (.pkg on macOS, .exe on Windows) plus a portable
