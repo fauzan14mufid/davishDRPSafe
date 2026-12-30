@@ -487,32 +487,9 @@
     margin-bottom: 8px;
   }
 
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--text-sm);
-  }
-
   .hint {
     margin: 2px 0 10px 24px;
     font-size: var(--text-xs);
-    color: var(--fg-muted);
-  }
-
-  .pass {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  .pass label {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 4px;
-    font-size: var(--text-sm);
     color: var(--fg-muted);
   }
 
