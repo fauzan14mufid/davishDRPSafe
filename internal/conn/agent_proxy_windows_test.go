@@ -147,7 +147,10 @@ func TestAgentPipeOwnerChecked(t *testing.T) {
 	if checked == nil {
 		t.Fatal("a pipe served by another user was accepted")
 	}
+	_ = f.Close()
 	// The relay checks the pipe it opens too, and accepts this one.
+	SetAgentProxyEnabled(true)
+	t.Cleanup(func() { SetAgentProxyEnabled(false) })
 	c, err := dialAgentPipe(pipe)
 	if err != nil {
 		t.Fatal(err)
